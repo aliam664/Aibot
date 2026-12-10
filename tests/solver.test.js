@@ -22,6 +22,11 @@ let seed=71237;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;ret
 for(let run=0;run<24;run++){
  const source=run%2?all:repeated, set=new Set();while(set.size<20)set.add(source[rand()%source.length]);const list=[...set].sort(),r=solve(list);const max=Math.max(...list.map(g=>naiveEntropy(list,g)));if(r.method==='entropy'){assert.ok(Math.abs(r.entropy-max)<1e-10);assert.ok(Math.abs(naiveEntropy(list,r.guess)-max)<1e-10);}else assert.ok(Number.isFinite(r.expected));
 }
+// Preliminary suggestions are compatible, scored correctly, and never degrade;
+// asking for progress must not change the final result.
+const progressList=all.filter((_,i)=>i%7===0).slice(0,200), updates=[];
+const withProgress=solve(progressList,(done,total,preview)=>{assert.equal(total,progressList.length);assert.ok(progressList.includes(preview.guess));assert.ok(Math.abs(preview.entropy-naiveEntropy(progressList,preview.guess))<1e-10);updates.push(preview.entropy);});
+assert.ok(updates.length>=2);assert.ok(updates.every((h,i)=>i===0||h>=updates[i-1]-1e-12));assert.equal(withProgress.guess,solve(progressList).guess);
 // Independently enumerate the exact expected guesses for a small repeated-digit state.
 function brute(list){if(list.length===1)return 1;let min=Infinity;for(const guess of list){const bins=new Map();for(const secret of list){const p=feedback(secret,guess).join('');if(p==='2222')continue;if(!bins.has(p))bins.set(p,[]);bins.get(p).push(secret);}let cost=1;for(const group of bins.values())cost+=group.length/list.length*brute(group);min=Math.min(min,cost);}return min;}
 for(const list of [['0000','0001','0010','0100','1000'],['0123','3210','3012','2301','1023','0321']])assert.ok(Math.abs(solve(list).expected-brute(list))<1e-10);
