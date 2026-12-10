@@ -28,7 +28,7 @@ function solve(list,progress){
  // Deliver an early, explicitly provisional suggestion while the complete
  // search runs. Every scored guess is still compared against all secrets.
  let previewGuess='',previewEntropy=-Infinity;
- if(progress){let provisional='',bestPreview=-Infinity;const trials=Math.min(n,32);for(let t=0;t<trials;t++){const g=Math.floor(t*n/trials),bins=new Uint32Array(81);for(let s=0;s<n;s++)bins[pattern(g,s)]++;let h=0;for(const count of bins)if(count){const p=count/n;h-=p*Math.log2(p);}if(h>bestPreview+1e-12){bestPreview=h;provisional=list[g];}}previewGuess=provisional;previewEntropy=bestPreview;progress(0,n,{guess:previewGuess,entropy:previewEntropy});}
+ if(progress){let provisional='',bestPreview=-Infinity;const trials=Math.min(n,8);for(let t=0;t<trials;t++){const g=t===0?0:((Math.imul(t,2654435761)>>>0)%n),bins=new Uint32Array(81);for(let s=0;s<n;s++)bins[pattern(g,s)]++;let h=0;for(const count of bins)if(count){const p=count/n;h-=p*Math.log2(p);}if(h>bestPreview+1e-12){bestPreview=h;provisional=list[g];}}previewGuess=provisional;previewEntropy=bestPreview;progress(0,n,{guess:previewGuess,entropy:previewEntropy});}
  let best=-1,bestH=-1,bestSq=Infinity,bestCost=Infinity;
  if(n<=18){
    const matrix=Array.from({length:n},(_,g)=>Uint8Array.from({length:n},(_,s)=>pattern(g,s)));
@@ -54,7 +54,7 @@ function solve(list,progress){
  }
  // Cache log terms; entropy is log2(n) - sum(count*log2(count))/n.
  const terms=new Float64Array(n+1);for(let i=1;i<=n;i++)terms[i]=i*Math.log2(i);
- for(let g=0;g<n;g++){const bins=new Uint32Array(81);for(let s=0;s<n;s++)bins[pattern(g,s)]++;let weighted=0,sq=0;for(let p=0;p<81;p++){const count=bins[p];weighted+=terms[count];sq+=count*count;}const h=Math.log2(n)-weighted/n;if(h>bestH+1e-12||(Math.abs(h-bestH)<1e-12&&sq<bestSq)){best=g;bestH=h;bestSq=sq;}if(progress&&g>0&&g%128===0){if(bestH>previewEntropy+1e-12){previewGuess=list[best];previewEntropy=bestH;}progress(g,n,{guess:previewGuess,entropy:previewEntropy});}}
+ for(let g=0;g<n;g++){const bins=new Uint32Array(81);for(let s=0;s<n;s++)bins[pattern(g,s)]++;let weighted=0,sq=0;for(let p=0;p<81;p++){const count=bins[p];weighted+=terms[count];sq+=count*count;}const h=Math.log2(n)-weighted/n;if(h>bestH+1e-12||(Math.abs(h-bestH)<1e-12&&sq<bestSq)){best=g;bestH=h;bestSq=sq;}if(progress&&g>0&&g%Math.max(1,Math.min(128,Math.floor(n/40)))===0){if(bestH>previewEntropy+1e-12){previewGuess=list[best];previewEntropy=bestH;}progress(g,n,{guess:previewGuess,entropy:previewEntropy});}}
  return {guess:list[best],entropy:bestH,method:'entropy'};
 }
 const api={feedback,codes,solve};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Solver=api;
