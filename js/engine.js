@@ -40,17 +40,28 @@ function solve(list,progress){
    for(let g=0;g<n;g++){let total=n,h=0,sq=0;for(const [p,bin] of groups(g,full)){const count=size(bin),prob=count/n;h-=prob*Math.log2(prob);sq+=count*count;if(p!==80)total+=count*cost(bin);}const c=total/n;if(c<bestCost-1e-12||(Math.abs(c-bestCost)<1e-12&&(h>bestH+1e-12||(Math.abs(h-bestH)<1e-12&&sq<bestSq)))){best=g;bestCost=c;bestH=h;bestSq=sq;}}
    return {guess:list[best],entropy:bestH,expected:bestCost,method:'exact'};
  }
- // Exact two-stage endgame: when every first guess splits into groups of at
- // most 18, every child can be solved exactly with the existing DP. Memoizing
- // repeated child groups avoids solving the same subproblem more than once.
+ // Budgeted branch-and-bound extends exact expected-guess optimization to
+ // harder 19–40 candidate states. An incomplete search NEVER claims optimality:
+ // it falls back to a complete maximum-entropy scan instead.
  if(n<=40){
-   const partitions=[];let eligible=true;
-   for(let g=0;g<n;g++){const bins=new Map();for(let s=0;s<n;s++){const p=pattern(g,s);if(!bins.has(p))bins.set(p,[]);bins.get(p).push(s);}partitions.push(bins);for(const [p,group] of bins)if(p!==80&&group.length>18)eligible=false;}
-   if(eligible){const memo=new Map();let bestCost=Infinity,bestEntropy=-1,bestIndex=0;
-     for(let g=0;g<n;g++){let expected=1,entropy=0;for(const [p,group] of partitions[g]){const prob=group.length/n;entropy-=prob*Math.log2(prob);if(p!==80){const key=group.join(',');let sub=memo.get(key);if(sub===undefined){sub=group.length===1?1:solve(group.map(i=>list[i])).expected;memo.set(key,sub);}expected+=prob*sub;}}
-       if(expected<bestCost-1e-12||(Math.abs(expected-bestCost)<1e-12&&entropy>bestEntropy+1e-12)){bestCost=expected;bestEntropy=entropy;bestIndex=g;}}
-     return {guess:list[bestIndex],entropy:bestEntropy,expected:bestCost,method:'exact'};
-   }
+   const matrix=Array.from({length:n},(_,g)=>Uint8Array.from({length:n},(_,s)=>pattern(g,s)));
+   const memo=new Map(),LIMIT=300000,ABORT={};let work=0;
+   function partitions(guess,ids){const bins=new Map();for(const id of ids){if(++work>LIMIT)throw ABORT;const p=matrix[guess][id];if(p!==80){if(!bins.has(p))bins.set(p,[]);bins.get(p).push(id);}}return [...bins.values()].sort((a,b)=>b.length-a.length);}
+   // Any k-code group needs at least 2k-1 total future guesses: one
+   // secret may win immediately; all others need at least two guesses.
+   function lower(groups){let v=0;for(const group of groups)v+=2*group.length-1;return v;}
+   function cost(ids){if(ids.length===1)return 1;const key=ids.join(',');if(memo.has(key))return memo.get(key);let bestTotal=Infinity;const options=[];
+     for(const g of ids){const groups=partitions(g,ids);options.push({groups,bound:ids.length+lower(groups)});}
+     options.sort((a,b)=>a.bound-b.bound);
+     for(const opt of options){if(opt.bound>=bestTotal-1e-10)continue;let total=ids.length,remaining=lower(opt.groups);for(const group of opt.groups){remaining-=2*group.length-1;total+=group.length*cost(group);if(total+remaining>=bestTotal-1e-10)break;}if(total+remaining<bestTotal)bestTotal=total;}
+     const result=bestTotal/ids.length;memo.set(key,result);return result;}
+   try{const ids=Array.from({length:n},(_,i)=>i),options=[];for(const g of ids){const groups=partitions(g,ids);options.push({g,groups,bound:n+lower(groups)});}options.sort((a,b)=>a.bound-b.bound||a.g-b.g);
+     let bestTotal=Infinity,chosen=-1,chosenEntropy=-1;
+     for(const opt of options){if(opt.bound>bestTotal+1e-10)continue;let total=n,remaining=lower(opt.groups);for(const group of opt.groups){remaining-=2*group.length-1;total+=group.length*cost(group);if(total+remaining>bestTotal+1e-10)break;}if(total+remaining>bestTotal+1e-10)continue;
+       let h=0;for(const group of opt.groups){const p=group.length/n;h-=p*Math.log2(p);}h+=Math.log2(n)/n;
+       if(total<bestTotal-1e-10||(Math.abs(total-bestTotal)<1e-10&&(h>chosenEntropy+1e-12||(Math.abs(h-chosenEntropy)<1e-12&&opt.g<chosen)))){bestTotal=total;chosen=opt.g;chosenEntropy=h;}}
+     if(chosen>=0)return {guess:list[chosen],entropy:chosenEntropy,expected:bestTotal/n,method:'exact'};
+   }catch(err){if(err!==ABORT)throw err;}
  }
  // Cache log terms; entropy is log2(n) - sum(count*log2(count))/n.
  const terms=new Float64Array(n+1);for(let i=1;i<=n;i++)terms[i]=i*Math.log2(i);

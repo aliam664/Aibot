@@ -34,6 +34,12 @@ for(const list of [['0000','0001','0010','0100','1000'],['0123','3210','3012','2
 const extended=all.filter((_,i)=>i%103===0).slice(0,22), extendedResult=solve(extended);
 assert.equal(extendedResult.method,'exact');
 let bestExpected=Infinity;for(const guess of extended){const groups=new Map();for(const secret of extended){const key=feedback(secret,guess).join('');if(key==='2222')continue;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(secret);}let expected=1;for(const group of groups.values()){assert.ok(group.length<=18);expected+=group.length/extended.length*solve(group).expected;}bestExpected=Math.min(bestExpected,expected);}assert.ok(Math.abs(extendedResult.expected-bestExpected)<1e-10);
+// This 35-code endgame has a feedback bucket larger than 18, so the older
+// conservative endgame rejected it. Compare the new result with independent DP.
+const hardEndgame=repeated.slice(0,35), hardResult=solve(hardEndgame), referenceMemo=new Map();
+function referenceCost(group){if(group.length===1)return 1;const key=group.join(',');if(referenceMemo.has(key))return referenceMemo.get(key);let best=Infinity;for(const guess of group){const bins=new Map();for(const secret of group){const p=feedback(secret,guess).join('');if(p==='2222')continue;if(!bins.has(p))bins.set(p,[]);bins.get(p).push(secret);}let cost=1;for(const child of bins.values())cost+=child.length/group.length*referenceCost(child);best=Math.min(best,cost);}referenceMemo.set(key,best);return best;}
+assert.equal(hardResult.method,'exact');assert.ok(Math.abs(hardResult.expected-referenceCost(hardEndgame))<1e-10);
+const {evaluate}=require('../js/analysis');const explanation=evaluate(['0123','0124'],'0123',feedback);assert.equal(explanation.winProbability,0.5);assert.equal(explanation.averageRemaining,1);assert.equal(explanation.worst,1);assert.equal(explanation.outcomes,2);
 const format=require('../js/format.js');assert.equal(format.normalize('۰١۲3'), '0123');
 // End-to-end solver simulations must never eliminate the actual secret.
 for(const [space,secret] of [[all,'0123'],[all,'9876'],[repeated,'1111'],[repeated,'9080']]){
