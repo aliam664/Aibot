@@ -22,6 +22,12 @@ let seed=71237;function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;ret
 for(let run=0;run<24;run++){
  const source=run%2?all:repeated, set=new Set();while(set.size<20)set.add(source[rand()%source.length]);const list=[...set].sort(),r=solve(list);const max=Math.max(...list.map(g=>naiveEntropy(list,g)));if(r.method==='entropy'){assert.ok(Math.abs(r.entropy-max)<1e-10);assert.ok(Math.abs(naiveEntropy(list,r.guess)-max)<1e-10);}else assert.ok(Number.isFinite(r.expected));
 }
+// Compare the new multi-step choice against the former entropy-only choice
+// using independently built feedback groups and exact child values.
+let lookSeed=100;function nextLook(){lookSeed=(Math.imul(lookSeed,1664525)+1013904223)>>>0;return lookSeed;}const lookSet=new Set();while(lookSet.size<50)lookSet.add(repeated[nextLook()%repeated.length]);const medium=[...lookSet].sort();
+const look=solve(medium),entropyOnly=solve(medium,null,{lookahead:false});assert.equal(look.method,'lookahead');assert.notEqual(look.guess,entropyOnly.guess);
+function expectedFor(guess,list){const bins=new Map();for(const secret of list){const p=feedback(secret,guess).join('');if(p==='2222')continue;if(!bins.has(p))bins.set(p,[]);bins.get(p).push(secret);}let expected=1;for(const group of bins.values()){assert.ok(group.length<=18);expected+=group.length/list.length*solve(group).expected;}return expected;}
+assert.ok(Math.abs(look.expected-expectedFor(look.guess,medium))<1e-10);assert.ok(look.expected<expectedFor(entropyOnly.guess,medium));
 // Preliminary suggestions are compatible, scored correctly, and never degrade;
 // asking for progress must not change the final result.
 const progressList=all.filter((_,i)=>i%7===0).slice(0,200), updates=[];

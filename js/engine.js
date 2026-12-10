@@ -5,7 +5,7 @@ function feedback(secret,guess){const out=[0,0,0,0],counts=Array(10).fill(0);for
 function codes(repeats=false){const result=[];for(let a=0;a<10;a++)for(let b=0;b<10;b++)for(let c=0;c<10;c++)for(let d=0;d<10;d++)if(repeats||(a!==b&&a!==c&&a!==d&&b!==c&&b!==d&&c!==d))result.push(''+a+b+c+d);return result;}
 // Only consistent guesses are considered. Small endgames are solved exactly for
 // minimum expected total guesses; larger states use maximum feedback entropy.
-function solve(list,progress){
+function solve(list,progress,options){
  const n=list.length;if(!n)return null;if(n===1)return {guess:list[0],entropy:0,expected:1,method:'exact'};
  const digits=list.map(s=>[+s[0],+s[1],+s[2],+s[3]]);
  const unique=list.every(s=>new Set(s).size===4);
@@ -64,8 +64,23 @@ function solve(list,progress){
    }catch(err){if(err!==ABORT)throw err;}
  }
  // Cache log terms; entropy is log2(n) - sum(count*log2(count))/n.
+ const shortlist=[];
  const terms=new Float64Array(n+1);for(let i=1;i<=n;i++)terms[i]=i*Math.log2(i);
- for(let g=0;g<n;g++){const bins=new Uint32Array(81);for(let s=0;s<n;s++)bins[pattern(g,s)]++;let weighted=0,sq=0;for(let p=0;p<81;p++){const count=bins[p];weighted+=terms[count];sq+=count*count;}const h=Math.log2(n)-weighted/n;if(h>bestH+1e-12||(Math.abs(h-bestH)<1e-12&&sq<bestSq)){best=g;bestH=h;bestSq=sq;}if(progress&&g>0&&g%Math.max(1,Math.min(128,Math.floor(n/40)))===0){if(bestH>previewEntropy+1e-12){previewGuess=list[best];previewEntropy=bestH;}progress(g,n,{guess:previewGuess,entropy:previewEntropy});}}
+ for(let g=0;g<n;g++){const bins=new Uint32Array(81);for(let s=0;s<n;s++)bins[pattern(g,s)]++;let weighted=0,sq=0;for(let p=0;p<81;p++){const count=bins[p];weighted+=terms[count];sq+=count*count;}const h=Math.log2(n)-weighted/n;if(n<=120)shortlist.push({g,h,sq});if(h>bestH+1e-12||(Math.abs(h-bestH)<1e-12&&sq<bestSq)){best=g;bestH=h;bestSq=sq;}if(progress&&g>0&&g%Math.max(1,Math.min(128,Math.floor(n/40)))===0){if(bestH>previewEntropy+1e-12){previewGuess=list[best];previewEntropy=bestH;}progress(g,n,{guess:previewGuess,entropy:previewEntropy});}}
+ // For medium states, compare the expected total guesses of the eight most
+ // informative candidates. Only use lookahead when *every* child of all
+ // eight can be solved exactly; otherwise keep the full entropy result.
+ // This is exact within the shortlist, not a claim of global optimality.
+ if(n>40&&n<=120&&!(options&&options.lookahead===false)){
+   shortlist.sort((a,b)=>Math.abs(a.h-b.h)>1e-12?b.h-a.h:a.sq-b.sq||a.g-b.g);
+   const top=shortlist.slice(0,8),partitions=[];let eligible=true;
+   for(const item of top){const bins=new Map();for(let s=0;s<n;s++){const p=pattern(item.g,s);if(p===80)continue;if(!bins.has(p))bins.set(p,[]);bins.get(p).push(s);}for(const group of bins.values())if(group.length>18)eligible=false;partitions.push(bins);}
+   if(eligible){const memo=new Map();let winner=null,bestExpected=Infinity;
+     for(let i=0;i<top.length;i++){let expected=1;for(const group of partitions[i].values()){const key=group.join(',');let cost=memo.get(key);if(cost===undefined){cost=group.length===1?1:solve(group.map(index=>list[index])).expected;memo.set(key,cost);}expected+=group.length/n*cost;}
+       if(expected<bestExpected-1e-12){bestExpected=expected;winner=top[i];}}
+     return {guess:list[winner.g],entropy:winner.h,expected:bestExpected,method:'lookahead',considered:top.length};
+   }
+ }
  return {guess:list[best],entropy:bestH,method:'entropy'};
 }
 const api={feedback,codes,solve};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Solver=api;

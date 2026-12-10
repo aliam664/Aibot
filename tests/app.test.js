@@ -12,5 +12,5 @@ element('guess').value='0123';element('guess').handlers.input({target:element('g
 for(let i=0;i<4;i++){const button={dataset:{index:String(i),value:'0'}};element('positions').handlers.click({target:{closest:()=>button}})}
 element('submit').handlers.click();assert.ok(instance);assert.equal(instance.sent.length,360);assert.equal(element('calculation').hidden,false);
 instance.onmessage({data:{progress:.25,preview:{guess:'4567',entropy:3}}});assert.equal(element('resultCode').textContent,'4567');assert.equal(element('calculationBar').value,25);
-instance.onmessage({data:{result:{guess:'4567',entropy:3,method:'entropy'}}});assert.equal(element('calculation').hidden,true);assert.equal(element('resultCode').textContent,'4567');assert.equal(instance.terminated,true);
+instance.onmessage({data:{result:{guess:'4567',entropy:3,expected:2.5,considered:8,method:'lookahead'}}});assert.equal(element('calculation').hidden,true);assert.equal(element('resultCode').textContent,'4567');assert.ok(element('solveHint').textContent.includes('چندمرحله'));assert.equal(instance.terminated,true);
 console.log('App worker smoke test passed.');
