@@ -36,6 +36,18 @@ function solve(list,progress){
    for(let g=0;g<n;g++){let total=n,h=0,sq=0;for(const [p,bin] of groups(g,full)){const count=size(bin),prob=count/n;h-=prob*Math.log2(prob);sq+=count*count;if(p!==80)total+=count*cost(bin);}const c=total/n;if(c<bestCost-1e-12||(Math.abs(c-bestCost)<1e-12&&(h>bestH+1e-12||(Math.abs(h-bestH)<1e-12&&sq<bestSq)))){best=g;bestCost=c;bestH=h;bestSq=sq;}}
    return {guess:list[best],entropy:bestH,expected:bestCost,method:'exact'};
  }
+ // Exact two-stage endgame: when every first guess splits into groups of at
+ // most 18, every child can be solved exactly with the existing DP. Memoizing
+ // repeated child groups avoids solving the same subproblem more than once.
+ if(n<=40){
+   const partitions=[];let eligible=true;
+   for(let g=0;g<n;g++){const bins=new Map();for(let s=0;s<n;s++){const p=pattern(g,s);if(!bins.has(p))bins.set(p,[]);bins.get(p).push(s);}partitions.push(bins);for(const [p,group] of bins)if(p!==80&&group.length>18)eligible=false;}
+   if(eligible){const memo=new Map();let bestCost=Infinity,bestEntropy=-1,bestIndex=0;
+     for(let g=0;g<n;g++){let expected=1,entropy=0;for(const [p,group] of partitions[g]){const prob=group.length/n;entropy-=prob*Math.log2(prob);if(p!==80){const key=group.join(',');let sub=memo.get(key);if(sub===undefined){sub=group.length===1?1:solve(group.map(i=>list[i])).expected;memo.set(key,sub);}expected+=prob*sub;}}
+       if(expected<bestCost-1e-12||(Math.abs(expected-bestCost)<1e-12&&entropy>bestEntropy+1e-12)){bestCost=expected;bestEntropy=entropy;bestIndex=g;}}
+     return {guess:list[bestIndex],entropy:bestEntropy,expected:bestCost,method:'exact'};
+   }
+ }
  // Cache log terms; entropy is log2(n) - sum(count*log2(count))/n.
  const terms=new Float64Array(n+1);for(let i=1;i<=n;i++)terms[i]=i*Math.log2(i);
  for(let g=0;g<n;g++){const bins=new Uint32Array(81);for(let s=0;s<n;s++)bins[pattern(g,s)]++;let weighted=0,sq=0;for(let p=0;p<81;p++){const count=bins[p];weighted+=terms[count];sq+=count*count;}const h=Math.log2(n)-weighted/n;if(h>bestH+1e-12||(Math.abs(h-bestH)<1e-12&&sq<bestSq)){best=g;bestH=h;bestSq=sq;}if(progress&&g%100===0)progress(g,n);}
